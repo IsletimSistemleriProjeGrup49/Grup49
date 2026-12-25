@@ -1,0 +1,4 @@
+// Deney 2: Yuksek yuk
+// TODO(Muhammed Aziz): asagidaki yapilandirmayi doldur.
+// Parametreler: 10 uretici (her biri 10 ms), 10 tuketici (her biri 10 ms), A[20], t:60
+// Bkz. configs/README.md deney tablosu ve odev PDF'i sayfa 4.

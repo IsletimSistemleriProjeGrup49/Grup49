@@ -1,3 +1,26 @@
+# ----------------------------------------------------------------------
+# Grup49 projesine ozgu kurallar
+# ----------------------------------------------------------------------
+
+# Odev kaynak PDF'leri: bunlar SADECE yerel referans icindir, GitHub'a
+# gonderilecek dosyalara DAHIL EDILMEZ (bkz. TASKS.md).
+Isletim_Sistemleri_2026_Donem_Projesi.pdf
+Isletim_Sistemleri_Gorev_Dagilimi.pdf
+
+# Derleme ciktilari (Makefile hedefleri)
+/build/
+/bin/
+
+# Calisma zamani logu (main.c -> logger_init("run.log", ...))
+run.log
+*.log
+
+# Editor / IDE / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
 # Prerequisites
 *.d
 

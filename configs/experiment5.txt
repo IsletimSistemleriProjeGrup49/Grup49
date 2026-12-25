@@ -1,0 +1,6 @@
+// Deney 5: Dongusel bagimlilik
+// TODO(Muhammed Aziz): asagidaki yapilandirmayi doldur.
+// Parametreler: 2 uretici (her biri 100 ms), 10 tuketici (her biri 10 ms), A[5], B[5], t:60
+// Tum ureticiler A uretir; 2 tuketici A'yi tuketip B uretir;
+// 6 tuketici B'yi tuketip A uretir; 2 tuketici A'yi tuketir.
+// Bkz. configs/README.md deney tablosu ve odev PDF'i sayfa 4.

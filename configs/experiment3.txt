@@ -1,0 +1,6 @@
+// Deney 3: Kilitlenme
+// TODO(Muhammed Aziz): asagidaki yapilandirmayi doldur (Ahmet ile koordine ederek).
+// Parametreler: 4 uretici (her biri 10 ms), 5 tuketici (her biri 10 ms), A[5], B[5], t:60
+// Thread yapisi kilitlenmeyi yapay olarak olusturacak sekilde tasarlanmalidir
+// (ornek: iki farkli consumer-producer thread'i A ve B tamponlarinin kilitlerini
+// ZIT SIRADA almalidir). Bkz. src/consumer.h tasarim notu ve configs/README.md.

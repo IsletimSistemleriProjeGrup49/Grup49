@@ -1,0 +1,4 @@
+// Deney 4: Darbogaz
+// TODO(Muhammed Aziz): asagidaki yapilandirmayi doldur.
+// Parametreler: 4 uretici (her biri 50 ms), 10 tuketici (her biri 10 ms), A[5], t:60
+// Bkz. configs/README.md deney tablosu ve odev PDF'i sayfa 4.
