@@ -143,7 +143,6 @@ double avg_wait = (stats->wait_samples > 0)
 
 long produced = stats->total_produced;
 long consumed = stats->total_consumed;
-double total_wait = stats->total_wait_time_ms;
 long wait_samples = stats->wait_samples;
 double total_block = stats->total_block_time_ms;
 long block_samples = stats->block_samples;
