@@ -2,7 +2,7 @@
  * logger.c
  * ----------------------------------------------------------------------
  * Sorumlu: Suat Yikit (B251208011)
- * Gercek gerceklesim TODO olarak birakilmistir; bkz. logger.h.
+ * Thread-safe loglama modulu; bkz. logger.h.
  * ----------------------------------------------------------------------
  */
 
@@ -11,38 +11,89 @@
 
 #include <string.h>
 
+static const char *level_to_string(log_level_t level)
+{
+    switch (level) {
+        case LOG_LEVEL_INFO:     return "INFO";
+        case LOG_LEVEL_WARN:     return "WARN";
+        case LOG_LEVEL_ERROR:    return "ERROR";
+        case LOG_LEVEL_DEADLOCK: return "DEADLOCK";
+        default:                 return "INFO";
+    }
+}
+
 status_t logger_init(logger_t *logger, const char *log_file_path, bool also_log_to_stdout)
 {
     if (logger == NULL) {
         return STATUS_INVALID_ARG;
     }
+
     memset(logger, 0, sizeof(*logger));
     logger->also_log_to_stdout = also_log_to_stdout;
-    (void)log_file_path;
 
-    /* TODO(Suat): pthread_mutex_init(&logger->lock, NULL) yap;
-     * log_file_path verilmisse fopen ile dosyayi ac (logger->file). */
+    if (pthread_mutex_init(&logger->lock, NULL) != 0) {
+        return STATUS_ERROR;
+    }
+
+    if (log_file_path != NULL && log_file_path[0] != '\0') {
+        logger->file = fopen(log_file_path, "w");
+        if (logger->file == NULL) {
+            pthread_mutex_destroy(&logger->lock);
+            return STATUS_IO_ERROR;
+        }
+    }
 
     return STATUS_OK;
 }
 
 void logger_destroy(logger_t *logger)
 {
-    (void)logger;
+    if (logger == NULL) {
+        return;
+    }
 
-    /* TODO(Suat): dosyayi kapat (varsa), mutex'i yok et. */
+    pthread_mutex_lock(&logger->lock);
+    if (logger->file != NULL) {
+        fflush(logger->file);
+        fclose(logger->file);
+        logger->file = NULL;
+    }
+    pthread_mutex_unlock(&logger->lock);
+
+    pthread_mutex_destroy(&logger->lock);
 }
 
 void logger_log(logger_t *logger, log_level_t level, const char *thread_id, const char *fmt, ...)
 {
-    (void)logger;
-    (void)level;
-    (void)thread_id;
-    (void)fmt;
+    if (logger == NULL || fmt == NULL) {
+        return;
+    }
 
-    /* TODO(Suat): va_list ile bicimlendir, mutex ile koru, zaman damgasi
-     * (current_wall_clock_string) + seviye + thread_id ekleyerek
-     * dosyaya/stdout'a yaz. */
+    char ts[32];
+    current_wall_clock_string(ts, sizeof(ts));
+
+    const char *id = (thread_id != NULL && thread_id[0] != '\0') ? thread_id : "SYSTEM";
+    const char *lvl = level_to_string(level);
+
+    char msg[1024];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(msg, sizeof(msg), fmt, args);
+    va_end(args);
+
+    pthread_mutex_lock(&logger->lock);
+
+    if (logger->file != NULL) {
+        fprintf(logger->file, "[%s] [%s] [%s] %s\n", ts, lvl, id, msg);
+        fflush(logger->file);
+    }
+
+    if (logger->also_log_to_stdout || logger->file == NULL) {
+        fprintf(stdout, "[%s] [%s] [%s] %s\n", ts, lvl, id, msg);
+        fflush(stdout);
+    }
+
+    pthread_mutex_unlock(&logger->lock);
 }
 
 void logger_log_produce(logger_t *logger, const char *thread_id, char buffer_name, int value)
