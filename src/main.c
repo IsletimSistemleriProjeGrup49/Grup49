@@ -101,15 +101,23 @@ int main(int argc, char *argv[])
 
     /* --- 4) Paylasilan tamponlari olustur --- */
     bounded_buffer_t buffers[MAX_BUFFERS];
+    int buffers_ready = 0;
     for (int i = 0; i < config.buffer_count; i++) {
         if (buffer_init(&buffers[i], config.buffers[i].name,
                          config.buffers[i].capacity) != STATUS_OK) {
             fprintf(stderr, "HATA: '%c' tamponu ilklendirilemedi.\n",
                     config.buffers[i].name);
+            /* Simdiye kadar basariyla olusturulan (0..buffers_ready-1)
+             * tamponlari serbest birakip (kaynak sizintisi olmadan) cik. */
+            for (int j = 0; j < buffers_ready; j++) {
+                buffer_destroy(&buffers[j]);
+            }
+            deadlock_monitor_destroy(&monitor);
+            stats_destroy(&stats);
+            logger_destroy(&logger);
             return EXIT_FAILURE;
-            /* TODO(Ahmet): buraya kadar basariyla olusturulan tamponlari
-             * (0..i-1) buffer_destroy ile temizleyip cikmayi ekle. */
         }
+        buffers_ready++;
     }
 
     /* --- 5) Thread baglamlarini (context) hazirla --- */
@@ -147,9 +155,24 @@ int main(int argc, char *argv[])
 
         if (pthread_create(&ctx->handle, NULL, entry_point, ctx) != 0) {
             fprintf(stderr, "HATA: '%s' thread'i olusturulamadi.\n", ctx->config.id);
+
+            /* Simdiye kadar baslatilan (0..i-1) thread'leri AYNI guvenli
+             * sonlandirma mekanizmasiyla (bkz. common/utils.h) durdurup
+             * join et, sonra tum kaynaklari serbest birak. */
+            request_shutdown();
+            for (int b = 0; b < config.buffer_count; b++) {
+                buffer_shutdown_wake_all(&buffers[b]);
+            }
+            for (int j = 0; j < i; j++) {
+                pthread_join(contexts[j].handle, NULL);
+            }
+            for (int b = 0; b < config.buffer_count; b++) {
+                buffer_destroy(&buffers[b]);
+            }
+            deadlock_monitor_destroy(&monitor);
+            stats_destroy(&stats);
+            logger_destroy(&logger);
             return EXIT_FAILURE;
-            /* TODO(Ahmet): simdiye kadar baslatilan thread'leri guvenli
-             * sekilde sonlandirip join etmeyi (cleanup) ekle. */
         }
     }
 
@@ -164,6 +187,22 @@ int main(int argc, char *argv[])
     pthread_t monitor_thread;
     if (pthread_create(&monitor_thread, NULL, deadlock_monitor_thread_main, &monitor_args) != 0) {
         fprintf(stderr, "HATA: Deadlock izleyici thread'i olusturulamadi.\n");
+
+        /* TUM uretici/tuketici thread'leri zaten baslatilmisti; ayni
+         * guvenli sonlandirma mekanizmasiyla durdurup kaynaklari birak. */
+        request_shutdown();
+        for (int b = 0; b < config.buffer_count; b++) {
+            buffer_shutdown_wake_all(&buffers[b]);
+        }
+        for (int j = 0; j < config.thread_count; j++) {
+            pthread_join(contexts[j].handle, NULL);
+        }
+        for (int b = 0; b < config.buffer_count; b++) {
+            buffer_destroy(&buffers[b]);
+        }
+        deadlock_monitor_destroy(&monitor);
+        stats_destroy(&stats);
+        logger_destroy(&logger);
         return EXIT_FAILURE;
     }
 

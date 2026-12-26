@@ -150,4 +150,36 @@ bool buffer_is_empty(bounded_buffer_t *buf);
  */
 void buffer_shutdown_wake_all(bounded_buffer_t *buf);
 
+/* ------------------------------------------------------------------ */
+/* OZEL AMACLI: dogrudan kilit erisimi (SADECE consumer.c icin)         */
+/* ------------------------------------------------------------------ */
+/*
+ * NEDEN GEREKLI? buffer_put/buffer_get kendi ic kilidini TEK BASINA
+ * (kisa sureli) alip birakir; iki ayri cagri arasinda kilit TUTULMAZ.
+ * Ancak odev PDF'inin Deney 3 senaryosu ("iş parçacıkları A ve B
+ * tamponlarının kilitlerini zıt sırada almalı") GERCEK bir AB-BA
+ * kilitlenmesi talep eder; bu da bir thread'in input VE output
+ * tamponlarinin kilitlerini AYNI ANDA (ic ice) tutmasini gerektirir.
+ * Bu asagidaki "raw" fonksiyonlar SADECE consumer.c'deki
+ * THREAD_ROLE_CONSUMER_PRODUCER transfer islemi icin vardir; normal
+ * uretici/tuketici akisi buffer_put/buffer_get'i kullanmaya devam eder.
+ *
+ * buffer_lock / buffer_unlock: buf->lock'u dogrudan kilitler/birakir.
+ * buffer_timed_lock: buf->lock'u EN FAZLA timeout_ms kadar beklemeyi
+ *   dener; basarili olursa STATUS_OK, zaman asimi veya hata durumunda
+ *   STATUS_ERROR doner (kilit ALINAMADI demektir — cagiran BASKA bir
+ *   kilidi tutuyor olabilecegi icin burada SONSUZA KADAR bloke OLMAMALI;
+ *   bu, kasitli AB-BA senaryosunun programi kalici kilitlemesini onler).
+ * buffer_try_remove_locked / buffer_try_insert_locked: cagiran
+ *   buf->lock'u ZATEN TUTUYORKEN cagrilir; BLOKE OLMAZ, tampon bos/dolu
+ *   ise false doner. Basarili islemde ilgili kosul degiskenini
+ *   (not_full/not_empty) sinyaller (boylece buffer_put/get icinde
+ *   KENDI kilidiyle bekleyen BASKA thread'ler de dogru sekilde uyanir).
+ */
+status_t buffer_lock(bounded_buffer_t *buf);
+status_t buffer_timed_lock(bounded_buffer_t *buf, int timeout_ms);
+void buffer_unlock(bounded_buffer_t *buf);
+bool buffer_try_remove_locked(bounded_buffer_t *buf, int *out_value);
+bool buffer_try_insert_locked(bounded_buffer_t *buf, int value);
+
 #endif /* BUFFER_H */

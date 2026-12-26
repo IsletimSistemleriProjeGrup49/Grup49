@@ -39,26 +39,35 @@
  * struct deadlock_monitor: common/types.h'de "deadlock_monitor_t" olarak
  * ileri bildirimi yapilmistir.
  *
- * TASARIM ONERISI (Ahmet tarafindan uygulanacak gercek algoritma TODO):
- *   - waiting_for[i][j] : thread i, kaynak j'yi bekliyor mu? (bool/0-1)
- *   - held_by[i][j]     : thread i, kaynak j'yi elinde mi tutuyor? (bool/0-1)
- *   - thread_ids[MAX_THREADS], resource_names[MAX_BUFFERS]: kimlik eslemesi
- *   - Dongu tespiti: thread->kaynak->thread->... seklinde bir yonlu
- *     grafikte DFS/renklendirme (white/gray/black) ile klasik cycle
- *     detection yapilabilir (Bekleme Grafigi / Wait-for Graph).
- *   Bu alanlari ve yardimci esleme fonksiyonlarini deadlock.c icinde,
- *   kendi ic (private) temsiliyle ozgurce tasarlayabilirsiniz; bu header
- *   sadece PUBLIC arayuzu sabitler.
+ * IC TEMSIL (Bekleme Grafigi / Wait-for Graph):
+ *   Her bounded_buffer_t'in TEK bir mutex'i oldugundan (her kaynagin EN
+ *   FAZLA bir SAHIBI olabilir) ve her thread, tek bir anda EN FAZLA bir
+ *   kaynagi BEKLEYEBILECEGINDEN (buffer_put/get veya CONSUMER_PRODUCER
+ *   transferi sirali calisir), grafik basit bir "fonksiyonel grafik"
+ *   olarak modellenmistir:
+ *     waiting_resource[t] = thread t'nin su an bekledigi kaynagin indeksi
+ *                           (beklemiyor ise -1)
+ *     resource_holder[r]  = kaynak r'yi su an elinde tutan thread'in
+ *                           indeksi (bos ise -1)
+ *   Thread/kaynak kimlikleri (string/char), ILK deadlock_mark_waiting/
+ *   acquired/released cagrisinda OTOMATIK olarak kaydedilir (kayit
+ *   icin ayri bir "register" fonksiyonu yoktur).
+ *
+ *   Dongu tespiti (deadlock_check_cycle), bu modelde: bir thread'den
+ *   baslayip waiting_resource -> resource_holder zincirini takip ederek
+ *   AYNI thread'e tekrar ulasilip ulasilamadigina bakar (DFS/patika
+ *   izleme). Bu, odev PDF'inin istedigi Bekleme Grafigi yaklasimidir.
  */
 struct deadlock_monitor {
-    pthread_mutex_t lock;     /* grafigi (ic veri yapisini) korur */
+    pthread_mutex_t lock;     /* asagidaki tum alanlari korur */
     int thread_count;
     int resource_count;
-    /* NOT: Ic temsil (matris/liste vb.) kasitli olarak burada
-     * sabitlenmemistir; deadlock.c icinde private alanlar eklenebilir.
-     * Eklenecek alanlar bu struct'a buradan (header'dan) girilmelidir
-     * cunku C'de struct tanimi tek bir yerde olmalidir — ekleme yapacak
-     * kisi (Ahmet) bu dosyayi guncelleyip ekip ile paylasmalidir. */
+
+    char thread_ids[MAX_THREADS][MAX_THREAD_ID_LEN];
+    int waiting_resource[MAX_THREADS];   /* -1 = beklemiyor */
+
+    char resource_names[MAX_BUFFERS];
+    int resource_holder[MAX_BUFFERS];     /* -1 = kimse tutmuyor */
 };
 
 /*
