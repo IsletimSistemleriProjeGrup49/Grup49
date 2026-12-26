@@ -12,13 +12,13 @@
  * tespit eder (odev PDF'i Bolum 1.d).
  *
  * NASIL CALISIR (genel akis):
- *   1) producer.c/consumer.c, buffer_put/get cagirmadan HEMEN ONCE
+ *   1) producer.c/consumer.c, tampon kilidini istemeden HEMEN ONCE
  *      deadlock_mark_waiting() cagirir ("ben su kaynagi bekliyorum").
- *   2) buffer_put/get dondugunde (basariyla kilidi/kaynagi aldiginda)
+ *   2) Kilit alindiginda (gerekiyorsa bos yer/veri beklendikten sonra)
  *      deadlock_mark_acquired() cagrilir ("artik bu kaynagi elimde
  *      tutuyorum, beklemiyorum").
- *   3) Kritik bolgeden cikinca deadlock_mark_released() cagrilir
- *      ("kaynagi biraktim").
+ *   3) Kilit birakilmadan HEMEN ONCE deadlock_mark_released() cagrilir
+ *      ("kaynagi birakiyorum").
  *   4) Ayri bir izleyici thread'i (deadlock_monitor_thread_main),
  *      periyodik olarak deadlock_check_cycle() cagirarak grafikte
  *      dongu arar; bulursa logger_log_deadlock() ve
@@ -65,6 +65,10 @@ struct deadlock_monitor {
 
     char thread_ids[MAX_THREADS][MAX_THREAD_ID_LEN];
     int waiting_resource[MAX_THREADS];   /* -1 = beklemiyor */
+    /* Ayni kilitlenmenin her kontrolde yeniden sayilmasini onler: her yeni
+     * bekleme yeni bir numara alir; rapor edilen numara saklanir. */
+    unsigned long wait_id[MAX_THREADS];
+    unsigned long reported_wait_id[MAX_THREADS]; /* 0 = hic raporlanmadi */
 
     char resource_names[MAX_BUFFERS];
     int resource_holder[MAX_BUFFERS];     /* -1 = kimse tutmuyor */
@@ -115,31 +119,32 @@ void deadlock_mark_released(deadlock_monitor_t *mon, const char *thread_id, char
  *   olmadigini kontrol eder.
  *
  * ODEV PDF'I UYUMLULUGU (Bolum 1.d): Bu fonksiyonun gerceklenmesi, ödevin
- * istedigi UC alt-kriteri BIRLIKTE karsilamalidir:
+ * istedigi UC alt-kriteri BIRLIKTE karsilar:
  *   1) Dongusel bekleme (circular wait)   -> waiting_for grafiginde DFS
  *      ile tespit edilen dongunun kendisi.
  *   2) Bloke olmus thread'ler              -> dongudeki her dugum zaten
- *      deadlock_mark_waiting() ile isaretlenmis, yani buffer_put/get
- *      icinde bloke olmus bir thread'dir.
+ *      deadlock_mark_waiting() ile isaretlenmis, yani bir tampon
+ *      kilidini beklerken bloke olmus bir thread'dir.
  *   3) Kaynak cekismesi (resource contention) -> dongu tespit edilirken
  *      ayni kaynagi (resource_name) bekleyen TUM thread'ler de logger'a
- *      (logger_log_deadlock detay metni icinde) raporlanmalidir, sadece
+ *      (logger_log_deadlock detay metni icinde) raporlanir, sadece
  *      dongudeki ilk cift degil.
  * Yani 'logger' parametresine gecilen detay metni, sadece "dongu var"
  * demekle kalmayip HANGI thread'lerin HANGI kaynaklari bekledigini de
  * (orn. "P1 bekliyor: B (elinde: A), C3 bekliyor: A (elinde: B)")
- * icermelidir.
+ * icerir.
  *
  * Parametreler:
  *   mon    - izleyici
  *   logger - dongu bulunursa detaylari loglamak icin (logger_log_deadlock);
  *            NULL gecilirse loglama atlanir
  *
- * Donus: true  - en az bir dongu (kilitlenme) tespit edildi
- *        false - kilitlenme yok
+ * TEKRAR SAYMAMA: Bir kilitlenme, cozulene kadar yalnizca BIR kez
+ * raporlanir. Her cagri en fazla bir YENI dongu raporlar; ayni anda birden
+ * cok bagimsiz dongu varsa false donene kadar tekrar cagrilir.
  *
- * TODO(Ahmet): Bekleme Grafigi uzerinde DFS tabanli dongu tespiti uygula.
- * (Bkz. odev PDF'i Bolum 1.d — "Bekleme Grafigi (Wait-for Graph)".)
+ * Donus: true  - daha once raporlanmamis bir dongu (kilitlenme) bulundu
+ *        false - yeni kilitlenme yok
  */
 bool deadlock_check_cycle(deadlock_monitor_t *mon, logger_t *logger);
 
@@ -160,13 +165,12 @@ typedef struct {
 /*
  * deadlock_monitor_thread_main:
  *   Ayri bir thread olarak calisir; is_shutdown_requested() true olana
- *   kadar periyodik olarak deadlock_check_cycle() cagirir, dongu
- *   bulunursa stats_record_deadlock(args->stats) cagirir.
+ *   kadar periyodik olarak deadlock_check_cycle() cagirir, her YENI
+ *   dongu icin stats_record_deadlock(args->stats) cagirir. Cikmadan once
+ *   son bir kontrol daha yapar.
  *
  * Parametre: arg - (deadlock_monitor_args_t *)
  * Donus: her zaman NULL.
- *
- * TODO(Ahmet): while (!is_shutdown_requested()) { check; sleep_ms(...); }
  */
 void *deadlock_monitor_thread_main(void *arg);
 

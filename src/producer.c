@@ -59,10 +59,13 @@ void *producer_thread_main(void *arg)
     while (!is_shutdown_requested()) {
         int value = (int)(next_random(&seed) % 1000);
 
-        deadlock_mark_waiting(ctx->deadlock_monitor, ctx->config.id, ctx->output_buffer->name);
+        bounded_buffer_t *out = ctx->output_buffer;
+
+        deadlock_mark_waiting(ctx->deadlock_monitor, ctx->config.id, out->name);
 
         long t0 = current_time_ms();
-        status_t rc = buffer_put(ctx->output_buffer, value);
+        buffer_lock(out);
+        status_t rc = buffer_wait_not_full_locked(out);
         double elapsed_ms = (double)(current_time_ms() - t0);
 
         /* Ayni olcum, iki farkli raporlama metrigi icin kullanilir
@@ -70,20 +73,27 @@ void *producer_thread_main(void *arg)
         stats_record_wait_time(ctx->stats, elapsed_ms);
         stats_record_block_time(ctx->stats, elapsed_ms);
 
-        if (rc == STATUS_SHUTDOWN) {
+        if (rc != STATUS_OK) {
             /* Program sonlandirma asamasinda; deger EKLENMEDI, donguyu
              * guvenli sekilde sonlandir (pthread_cancel KULLANILMAZ). */
+            buffer_unlock(out);
             break;
         }
 
-        deadlock_mark_acquired(ctx->deadlock_monitor, ctx->config.id, ctx->output_buffer->name);
-        logger_log_lock_acquire(ctx->logger, ctx->config.id, ctx->output_buffer->name);
+        /* Kilit ile ilgili TUM kayitlar kilit GERCEKTEN eldeyken yapilir.
+         * Kilit birakildiktan sonra yapilsaydi, kilidi o anda tutan baska
+         * thread'in izleyicideki sahiplik kaydini ezip gercek bir
+         * kilitlenmenin gozden kacmasina yol acabilirdi. */
+        deadlock_mark_acquired(ctx->deadlock_monitor, ctx->config.id, out->name);
+        logger_log_lock_acquire(ctx->logger, ctx->config.id, out->name);
 
-        logger_log_produce(ctx->logger, ctx->config.id, ctx->output_buffer->name, value);
+        buffer_try_insert_locked(out, value);
+        logger_log_produce(ctx->logger, ctx->config.id, out->name, value);
         stats_record_produce(ctx->stats);
 
-        deadlock_mark_released(ctx->deadlock_monitor, ctx->config.id, ctx->output_buffer->name);
-        logger_log_lock_release(ctx->logger, ctx->config.id, ctx->output_buffer->name);
+        logger_log_lock_release(ctx->logger, ctx->config.id, out->name);
+        deadlock_mark_released(ctx->deadlock_monitor, ctx->config.id, out->name);
+        buffer_unlock(out);
 
         sleep_ms(ctx->config.interval_ms);
     }

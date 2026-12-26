@@ -14,6 +14,7 @@
 #include "deadlock.h"
 #include "common/utils.h"
 
+#include <stdarg.h>
 #include <string.h>
 
 /* find_or_add_thread / find_or_add_resource:
@@ -95,6 +96,7 @@ void deadlock_mark_waiting(deadlock_monitor_t *mon, const char *thread_id, char 
     int r = find_or_add_resource(mon, resource_name);
     if (t >= 0 && r >= 0) {
         mon->waiting_resource[t] = r;
+        mon->wait_id[t]++; /* yeni bekleme -> yeni kimlik */
     }
     pthread_mutex_unlock(&mon->lock);
 }
@@ -133,77 +135,116 @@ void deadlock_mark_released(deadlock_monitor_t *mon, const char *thread_id, char
     pthread_mutex_unlock(&mon->lock);
 }
 
+/* append_text: 'out' sonuna bicimli metin ekler; tasarsa guvenle kirpar. */
+static void append_text(char *out, size_t size, const char *fmt, ...)
+{
+    size_t used = strlen(out);
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(out + used, size - used, fmt, args);
+    va_end(args);
+}
+
+/* describe_cycle:
+ *   Donguyu ("C3 bekliyor: B (elinde: A), ...") ve dongudeki kaynaklari
+ *   bekleyen DIGER bloke thread'leri (kaynak cekismesi) metne doker.
+ *   ONKOSUL: mon->lock tutuluyor olmalidir. */
+static void describe_cycle(const deadlock_monitor_t *mon, const int *cycle, int len,
+                           char *out, size_t size)
+{
+    bool in_cycle[MAX_THREADS] = { false };
+
+    out[0] = '\0';
+    for (int i = 0; i < len; i++) {
+        /* Bir thread'in elindeki kaynak, dongude ondan ONCEKI thread'in
+         * bekledigi kaynaktir. */
+        int held = mon->waiting_resource[cycle[(i + len - 1) % len]];
+        in_cycle[cycle[i]] = true;
+        append_text(out, size, "%s%s bekliyor: %c (elinde: %c)", (i > 0) ? ", " : "",
+                    mon->thread_ids[cycle[i]],
+                    mon->resource_names[mon->waiting_resource[cycle[i]]],
+                    mon->resource_names[held]);
+    }
+
+    append_text(out, size, " | Kaynak cekismesi:");
+    for (int i = 0; i < len; i++) {
+        int res = mon->waiting_resource[cycle[i]];
+        int others = 0;
+        append_text(out, size, "%s %c icin bekleyen diger thread'ler:",
+                    (i > 0) ? ";" : "", mon->resource_names[res]);
+        for (int t = 0; t < mon->thread_count; t++) {
+            if (!in_cycle[t] && mon->waiting_resource[t] == res) {
+                append_text(out, size, " %s", mon->thread_ids[t]);
+                others++;
+            }
+        }
+        if (others == 0) {
+            append_text(out, size, " yok");
+        }
+    }
+}
+
 bool deadlock_check_cycle(deadlock_monitor_t *mon, logger_t *logger)
 {
     if (mon == NULL) {
         return false;
     }
 
-    bool found_cycle = false;
-    char detail[512];
-    detail[0] = '\0';
+    bool found_new = false;
+    char detail[900]; /* logger.c'deki 1024 baytlik mesaj sinirina sigar */
 
     pthread_mutex_lock(&mon->lock);
 
     bool visited[MAX_THREADS] = { false };
 
-    for (int start = 0; start < mon->thread_count && !found_cycle; start++) {
-        if (visited[start] || mon->waiting_resource[start] < 0) {
-            continue;
-        }
-
-        bool in_path[MAX_THREADS] = { false };
+    for (int start = 0; start < mon->thread_count && !found_new; start++) {
+        int position[MAX_THREADS]; /* thread'in bu patikadaki sirasi */
         int path[MAX_THREADS];
         int path_len = 0;
         int current = start;
 
-        while (current >= 0 && mon->waiting_resource[current] >= 0) {
-            if (in_path[current]) {
-                /* Dongu bulundu: path[] icinde 'current'in ILK gorundugu
-                 * noktadan itibaren olan kisim dongunun kendisidir. */
-                found_cycle = true;
+        for (int i = 0; i < MAX_THREADS; i++) {
+            position[i] = -1;
+        }
 
-                int cycle_start = 0;
-                for (int i = 0; i < path_len; i++) {
-                    if (path[i] == current) {
-                        cycle_start = i;
-                        break;
-                    }
-                }
-
-                size_t offset = 0;
-                for (int i = cycle_start; i < path_len && offset < sizeof(detail); i++) {
-                    int th = path[i];
-                    int res = mon->waiting_resource[th];
-                    int holder = mon->resource_holder[res];
-                    const char *holder_id = (holder >= 0) ? mon->thread_ids[holder] : "?";
-                    int written = snprintf(detail + offset, sizeof(detail) - offset,
-                                            "%s bekliyor: %c (elinde: %s)%s",
-                                            mon->thread_ids[th], mon->resource_names[res],
-                                            holder_id, (i + 1 < path_len) ? ", " : "");
-                    if (written > 0) {
-                        offset += (size_t)written;
-                    }
-                }
-                break;
-            }
-
-            in_path[current] = true;
+        /* bekleyen thread -> bekledigi kaynak -> kaynagin sahibi zinciri */
+        while (current >= 0 && !visited[current] && mon->waiting_resource[current] >= 0) {
             visited[current] = true;
+            position[current] = path_len;
             path[path_len++] = current;
+            current = mon->resource_holder[mon->waiting_resource[current]];
+        }
 
-            int resource = mon->waiting_resource[current];
-            current = mon->resource_holder[resource];
+        if (current < 0 || position[current] < 0) {
+            continue; /* zincir bu patikadaki bir thread'e geri donmedi */
+        }
+
+        /* Dongu: 'current'in ilk gorundugu noktadan patikanin sonuna kadar. */
+        const int *cycle = &path[position[current]];
+        int cycle_len = path_len - position[current];
+
+        /* Tum uyelerin beklemesi daha once raporlananla ayniysa bu, HALA
+         * suren eski kilitlenmedir; tekrar sayilmaz. */
+        for (int i = 0; i < cycle_len; i++) {
+            if (mon->reported_wait_id[cycle[i]] != mon->wait_id[cycle[i]]) {
+                found_new = true;
+            }
+        }
+        if (found_new) {
+            for (int i = 0; i < cycle_len; i++) {
+                mon->reported_wait_id[cycle[i]] = mon->wait_id[cycle[i]];
+            }
+            describe_cycle(mon, cycle, cycle_len, detail, sizeof(detail));
         }
     }
 
     pthread_mutex_unlock(&mon->lock);
 
-    if (found_cycle && logger != NULL) {
+    if (found_new && logger != NULL) {
         logger_log_deadlock(logger, detail);
     }
 
-    return found_cycle;
+    return found_new;
 }
 
 void *deadlock_monitor_thread_main(void *arg)
@@ -214,10 +255,18 @@ void *deadlock_monitor_thread_main(void *arg)
     }
 
     while (!is_shutdown_requested()) {
-        if (deadlock_check_cycle(args->monitor, args->logger)) {
+        /* Her YENI (daha once raporlanmamis) dongu tam bir kez sayilir. */
+        while (deadlock_check_cycle(args->monitor, args->logger)) {
             stats_record_deadlock(args->stats);
         }
         sleep_ms(args->check_interval_ms);
+    }
+
+    /* Son kontrol: son yoklama ile sonlandirma istegi ARASINDA olusan bir
+     * kilitlenme de raporlansin (kilit zaman asimi kontrol araligindan uzun
+     * oldugu icin boyle bir dongu su an hala gozlemlenebilir). */
+    while (deadlock_check_cycle(args->monitor, args->logger)) {
+        stats_record_deadlock(args->stats);
     }
 
     return NULL;

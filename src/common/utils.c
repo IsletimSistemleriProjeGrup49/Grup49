@@ -108,12 +108,14 @@ bool is_blank_or_comment_line(const char *line)
 
 void request_shutdown(void)
 {
-    g_shutdown_requested = 1;
+    /* "volatile" tek basina thread'ler arasi veri yarisini onlemez; atomik
+     * yazma hem bunu saglar hem de sinyal isleyicisinden guvenle cagrilir. */
+    __atomic_store_n(&g_shutdown_requested, 1, __ATOMIC_SEQ_CST);
 }
 
 bool is_shutdown_requested(void)
 {
-    return g_shutdown_requested != 0;
+    return __atomic_load_n(&g_shutdown_requested, __ATOMIC_SEQ_CST) != 0;
 }
 
 volatile sig_atomic_t *get_shutdown_flag_ptr(void)

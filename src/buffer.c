@@ -76,27 +76,13 @@ status_t buffer_put(bounded_buffer_t *buf, int value)
 
     pthread_mutex_lock(&buf->lock);
 
-    /* Spurious wakeup'lara karsi dayanikli olmak icin "while" ile beklenir
-     * (if degil). Sonlandirma istegi geldiginde dongu kirilir. */
-    while (buf->count == buf->capacity && !is_shutdown_requested()) {
-        pthread_cond_wait(&buf->not_full, &buf->lock);
+    status_t rc = buffer_wait_not_full_locked(buf);
+    if (rc == STATUS_OK) {
+        buffer_try_insert_locked(buf, value); /* yer oldugu kesin */
     }
-
-    if (is_shutdown_requested()) {
-        /* Sonlandirma istegi geldiyse (tampon dolu olsun olmasin) yeni
-         * veri EKLENMEZ; cagiran thread donguyunu sonlandirmalidir. */
-        pthread_mutex_unlock(&buf->lock);
-        return STATUS_SHUTDOWN;
-    }
-
-    buf->data[buf->tail] = value;
-    buf->tail = (buf->tail + 1) % buf->capacity;
-    buf->count++;
-    buf->total_produced++;
-
-    pthread_cond_signal(&buf->not_empty);
+    /* Sonlandirma istegi geldiyse yeni veri EKLENMEZ. */
     pthread_mutex_unlock(&buf->lock);
-    return STATUS_OK;
+    return rc;
 }
 
 status_t buffer_get(bounded_buffer_t *buf, int *out_value)
@@ -107,23 +93,12 @@ status_t buffer_get(bounded_buffer_t *buf, int *out_value)
 
     pthread_mutex_lock(&buf->lock);
 
-    while (buf->count == 0 && !is_shutdown_requested()) {
-        pthread_cond_wait(&buf->not_empty, &buf->lock);
+    status_t rc = buffer_wait_not_empty_locked(buf);
+    if (rc == STATUS_OK) {
+        buffer_try_remove_locked(buf, out_value); /* veri oldugu kesin */
     }
-
-    if (is_shutdown_requested()) {
-        pthread_mutex_unlock(&buf->lock);
-        return STATUS_SHUTDOWN;
-    }
-
-    *out_value = buf->data[buf->head];
-    buf->head = (buf->head + 1) % buf->capacity;
-    buf->count--;
-    buf->total_consumed++;
-
-    pthread_cond_signal(&buf->not_full);
     pthread_mutex_unlock(&buf->lock);
-    return STATUS_OK;
+    return rc;
 }
 
 bool buffer_is_full(bounded_buffer_t *buf)
@@ -160,7 +135,7 @@ void buffer_shutdown_wake_all(bounded_buffer_t *buf)
 }
 
 /* ------------------------------------------------------------------ */
-/* Ozel amacli: dogrudan kilit erisimi (SADECE consumer.c icin)         */
+/* Ozel amacli: dogrudan kilit erisimi (producer.c/consumer.c icin)     */
 /* ------------------------------------------------------------------ */
 
 status_t buffer_lock(bounded_buffer_t *buf)
@@ -232,4 +207,38 @@ bool buffer_try_insert_locked(bounded_buffer_t *buf, int value)
 
     pthread_cond_signal(&buf->not_empty);
     return true;
+}
+
+bool buffer_is_full_locked(const bounded_buffer_t *buf)
+{
+    return buf != NULL && buf->count == buf->capacity;
+}
+
+bool buffer_is_empty_locked(const bounded_buffer_t *buf)
+{
+    return buf == NULL || buf->count == 0;
+}
+
+status_t buffer_wait_not_full_locked(bounded_buffer_t *buf)
+{
+    if (buf == NULL) {
+        return STATUS_INVALID_ARG;
+    }
+    /* Spurious wakeup'lara karsi dayanikli olmak icin "while" ile beklenir
+     * (if degil). Sonlandirma istegi geldiginde dongu kirilir. */
+    while (buf->count == buf->capacity && !is_shutdown_requested()) {
+        pthread_cond_wait(&buf->not_full, &buf->lock);
+    }
+    return is_shutdown_requested() ? STATUS_SHUTDOWN : STATUS_OK;
+}
+
+status_t buffer_wait_not_empty_locked(bounded_buffer_t *buf)
+{
+    if (buf == NULL) {
+        return STATUS_INVALID_ARG;
+    }
+    while (buf->count == 0 && !is_shutdown_requested()) {
+        pthread_cond_wait(&buf->not_empty, &buf->lock);
+    }
+    return is_shutdown_requested() ? STATUS_SHUTDOWN : STATUS_OK;
 }

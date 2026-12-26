@@ -84,9 +84,9 @@ typedef enum {
  * Farkli consumer-producer thread'leri bu iki kilidi ZIT SIRADA alirsa
  * (biri A->B, digeri B->A sirasiyla kilitliyorsa) klasik bir dongusel
  * bekleme (circular wait) olusur. Deney 3 senaryosu kasitli olarak bu
- * duruma izin verecek/olusturacak sekilde tasarlanmalidir (bkz. deadlock.h
- * ve INTERFACES.md "Deney 3" bolumu). Gercek kilitleme sirasi stratejisi
- * consumer.c icinde TODO olarak birakilmistir.
+ * durumu olusturur (bkz. deadlock.h ve INTERFACES.md "Deney 3" bolumu).
+ * Kilitleme sirasi consumer.c'deki transfer_one_item() icindedir: once
+ * girdi, sonra cikti tamponu.
  */
 typedef enum {
     THREAD_ROLE_UNKNOWN = 0,

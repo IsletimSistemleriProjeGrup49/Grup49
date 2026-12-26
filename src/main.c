@@ -5,8 +5,8 @@
  *
  * Bu dosya, diger TUM modulleri (config, buffer, producer, consumer,
  * deadlock, logger, stats) SADECE kendi PUBLIC header arayuzleri
- * uzerinden kullanir. Bu, "iskelet" tasariminin amacidir: her modulun
- * gercek govdesi (TODO) tamamlandiginda main.c'nin DEGISMESI GEREKMEZ.
+ * uzerinden kullanir; boylece bir modulun ic gerceklenimi degistiginde
+ * main.c'nin DEGISMESI GEREKMEZ.
  *
  * Akis:
  *   1) argv[1]'den yapilandirma dosyasi yolu alinir

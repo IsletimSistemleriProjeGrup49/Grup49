@@ -40,28 +40,35 @@
 static void run_plain_consumer(thread_context_t *ctx)
 {
     while (!is_shutdown_requested()) {
-        deadlock_mark_waiting(ctx->deadlock_monitor, ctx->config.id, ctx->input_buffer->name);
+        bounded_buffer_t *in = ctx->input_buffer;
+        int value = 0;
 
-        int value;
+        deadlock_mark_waiting(ctx->deadlock_monitor, ctx->config.id, in->name);
+
         long t0 = current_time_ms();
-        status_t rc = buffer_get(ctx->input_buffer, &value);
+        buffer_lock(in);
+        status_t rc = buffer_wait_not_empty_locked(in);
         double elapsed_ms = (double)(current_time_ms() - t0);
 
         stats_record_wait_time(ctx->stats, elapsed_ms);
         stats_record_block_time(ctx->stats, elapsed_ms);
 
-        if (rc == STATUS_SHUTDOWN) {
+        if (rc != STATUS_OK) {
+            buffer_unlock(in);
             break;
         }
 
-        deadlock_mark_acquired(ctx->deadlock_monitor, ctx->config.id, ctx->input_buffer->name);
-        logger_log_lock_acquire(ctx->logger, ctx->config.id, ctx->input_buffer->name);
+        /* Kayitlar kilit GERCEKTEN eldeyken yapilir (bkz. producer.c). */
+        deadlock_mark_acquired(ctx->deadlock_monitor, ctx->config.id, in->name);
+        logger_log_lock_acquire(ctx->logger, ctx->config.id, in->name);
 
-        logger_log_consume(ctx->logger, ctx->config.id, ctx->input_buffer->name, value);
+        buffer_try_remove_locked(in, &value);
+        logger_log_consume(ctx->logger, ctx->config.id, in->name, value);
         stats_record_consume(ctx->stats);
 
-        deadlock_mark_released(ctx->deadlock_monitor, ctx->config.id, ctx->input_buffer->name);
-        logger_log_lock_release(ctx->logger, ctx->config.id, ctx->input_buffer->name);
+        logger_log_lock_release(ctx->logger, ctx->config.id, in->name);
+        deadlock_mark_released(ctx->deadlock_monitor, ctx->config.id, in->name);
+        buffer_unlock(in);
 
         /* "Hesaplamayi simule etme": tuketilen veriyi isliyormus gibi bekle. */
         sleep_ms(ctx->config.interval_ms);
@@ -79,20 +86,15 @@ static void run_plain_consumer(thread_context_t *ctx)
  *   olusturur — bu, Deney 3/5'in kasitli kilitlenme senaryosu icin
  *   gereken mekanizmadir.
  *
- * Donus: STATUS_OK (*out_value doldurulur) veya STATUS_SHUTDOWN.
+ * Deger, IKI kilit de eldeyken ve ciktida yer oldugu gorulunce tasinir;
+ * boylece basarisiz bir denemede geri koyma gerekmez, FIFO sirasi bozulmaz.
+ *
+ * Donus: STATUS_OK (bir oge tasindi) veya STATUS_SHUTDOWN.
  */
-static status_t transfer_one_item(thread_context_t *ctx, int *out_value)
+static status_t transfer_one_item(thread_context_t *ctx)
 {
     bounded_buffer_t *in = ctx->input_buffer;
     bounded_buffer_t *out = ctx->output_buffer;
-
-    /* t0: TUM transfer girisiminin (olasi bos-tampon/kilit zaman asimi
-     * tekrar denemeleri DAHIL) basladigi an. Bekleme/bloke istatistigi,
-     * gurultulu ara-deneme ornekleri yerine, basarili TEK bir transferin
-     * UCTAN UCA toplam suresi uzerinden TEK SEFERDE kaydedilir (bkz.
-     * INTERFACES.md §5 — "tek olcum" kuralinin bu akis icin uyarlanmis
-     * hali). */
-    long t0 = current_time_ms();
 
     while (!is_shutdown_requested()) {
         /* --- 1) Girdi tamponunun kilidini al --- */
@@ -100,17 +102,12 @@ static status_t transfer_one_item(thread_context_t *ctx, int *out_value)
         buffer_lock(in);
         deadlock_mark_acquired(ctx->deadlock_monitor, ctx->config.id, in->name);
 
-        int value;
-        if (!buffer_try_remove_locked(in, &value)) {
+        if (buffer_is_empty_locked(in)) {
             /* Girdi bos: bu bir "gercek" kilit olayi olarak LOGLANMAZ
              * (sadece yoklama); deadlock defteri yine de guncel tutulur.
              * Kisa sureligine geri cekilip tekrar denenir. */
             deadlock_mark_released(ctx->deadlock_monitor, ctx->config.id, in->name);
             buffer_unlock(in);
-
-            if (is_shutdown_requested()) {
-                return STATUS_SHUTDOWN;
-            }
             sleep_ms(CP_RETRY_BACKOFF_MS);
             continue;
         }
@@ -123,55 +120,52 @@ static status_t transfer_one_item(thread_context_t *ctx, int *out_value)
         status_t lock_result = buffer_timed_lock(out, CP_OUTPUT_LOCK_TIMEOUT_MS);
 
         if (lock_result != STATUS_OK) {
-            /* Cikti kilidi zaman asimina ugradi (olasi kilitlenme):
-             * deger kaybolmasin diye girdiye GERI koy (girdi kilidi hala
-             * elimizde oldugu icin bu islem guvenlidir), ardindan girdi
-             * kilidini birak ve tekrar dene. GERCEK kilitlenme TESPITI
-             * ve raporlamasi bagimsiz izleyici thread'inin isidir
+            /* Cikti kilidi zaman asimina ugradi (olasi kilitlenme): girdi
+             * kilidini birakip geri cekil. GERCEK kilitlenme TESPITI ve
+             * raporlamasi bagimsiz izleyici thread'inin isidir
              * (deadlock_check_cycle + logger_log_deadlock). */
-            buffer_try_insert_locked(in, value);
-            /* waiting_resource bayragini temizlemek icin: hala girdiyi
-             * elimizde tuttugumuzu yeniden belirtiyoruz (bkz. deadlock.c
-             * deadlock_mark_acquired: hangi kaynak oldugu onemli degil,
-             * sadece "artik bir sey beklemiyorum" bilgisini tasir). */
+            /* Bekleme kaydini temizlemek icin: hala girdiyi elimizde
+             * tuttugumuzu yeniden belirtiyoruz (bkz. deadlock.c
+             * deadlock_mark_acquired). */
             deadlock_mark_acquired(ctx->deadlock_monitor, ctx->config.id, in->name);
-            deadlock_mark_released(ctx->deadlock_monitor, ctx->config.id, in->name);
             logger_log_lock_release(ctx->logger, ctx->config.id, in->name);
+            deadlock_mark_released(ctx->deadlock_monitor, ctx->config.id, in->name);
             buffer_unlock(in);
-
-            if (is_shutdown_requested()) {
-                return STATUS_SHUTDOWN;
-            }
+            sleep_ms(CP_RETRY_BACKOFF_MS);
             continue;
         }
 
         deadlock_mark_acquired(ctx->deadlock_monitor, ctx->config.id, out->name);
         logger_log_lock_acquire(ctx->logger, ctx->config.id, out->name);
 
-        bool delivered = buffer_try_insert_locked(out, value);
-        if (!delivered) {
-            /* Cikti dolu: degeri girdiye geri koy (yer var, demin aldik). */
-            buffer_try_insert_locked(in, value);
+        /* --- 3) Iki kilit de elimizde: ciktida yer varsa tasi --- */
+        bool delivered = !buffer_is_full_locked(out);
+        if (delivered) {
+            /* "Isleme": bu projede tukettigi veriyi OLDUGU GIBI baska bir
+             * tampona iletir (zincirleme uretici-tuketici mekanizmasini
+             * gostermek amaclanir; odev PDF'i spesifik bir sayisal donusum
+             * algoritmasi istemez). Gercek "hesaplama" suresi, dongunun
+             * sonundaki sleep_ms(interval_ms) ile simule edilir. */
+            int value = 0;
+            buffer_try_remove_locked(in, &value);
+            logger_log_consume(ctx->logger, ctx->config.id, in->name, value);
+            stats_record_consume(ctx->stats);
+
+            buffer_try_insert_locked(out, value);
+            logger_log_produce(ctx->logger, ctx->config.id, out->name, value);
+            stats_record_produce(ctx->stats);
         }
 
-        deadlock_mark_released(ctx->deadlock_monitor, ctx->config.id, out->name);
         logger_log_lock_release(ctx->logger, ctx->config.id, out->name);
+        deadlock_mark_released(ctx->deadlock_monitor, ctx->config.id, out->name);
         buffer_unlock(out);
 
-        deadlock_mark_released(ctx->deadlock_monitor, ctx->config.id, in->name);
         logger_log_lock_release(ctx->logger, ctx->config.id, in->name);
+        deadlock_mark_released(ctx->deadlock_monitor, ctx->config.id, in->name);
         buffer_unlock(in);
 
         if (delivered) {
-            double elapsed_ms = (double)(current_time_ms() - t0);
-            stats_record_wait_time(ctx->stats, elapsed_ms);
-            stats_record_block_time(ctx->stats, elapsed_ms);
-            *out_value = value;
             return STATUS_OK;
-        }
-
-        if (is_shutdown_requested()) {
-            return STATUS_SHUTDOWN;
         }
         sleep_ms(CP_RETRY_BACKOFF_MS);
     }
@@ -185,22 +179,19 @@ static status_t transfer_one_item(thread_context_t *ctx, int *out_value)
 static void run_consumer_producer(thread_context_t *ctx)
 {
     while (!is_shutdown_requested()) {
-        int value;
-        status_t rc = transfer_one_item(ctx, &value);
-        if (rc == STATUS_SHUTDOWN) {
+        /* Bekleme suresi, tekrar denemeler DAHIL tek transferin uctan uca
+         * suresidir (bkz. INTERFACES.md §5). Transfer tamamlanamadan
+         * sonlandirma gelse BILE kaydedilir; aksi halde kilitlenmede
+         * gecen sure bloke olma metriginde gorunmezdi. */
+        long t0 = current_time_ms();
+        status_t rc = transfer_one_item(ctx);
+        double elapsed_ms = (double)(current_time_ms() - t0);
+        stats_record_wait_time(ctx->stats, elapsed_ms);
+        stats_record_block_time(ctx->stats, elapsed_ms);
+
+        if (rc != STATUS_OK) {
             break;
         }
-
-        /* "Isleme": bu projede tukettigi veriyi OLDUGU GIBI baska bir
-         * tampona iletir (zincirleme uretici-tuketici mekanizmasini
-         * gostermek amaclanir; odev PDF'i spesifik bir sayisal donusum
-         * algoritmasi istemez). Gercek "hesaplama" suresi, dongunun
-         * sonundaki sleep_ms(interval_ms) ile simule edilir. */
-        logger_log_consume(ctx->logger, ctx->config.id, ctx->input_buffer->name, value);
-        stats_record_consume(ctx->stats);
-
-        logger_log_produce(ctx->logger, ctx->config.id, ctx->output_buffer->name, value);
-        stats_record_produce(ctx->stats);
 
         sleep_ms(ctx->config.interval_ms);
     }
