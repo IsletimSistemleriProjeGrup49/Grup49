@@ -1,0 +1,41 @@
+%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj
+4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
+5 0 obj << /Length 817 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+15 TL
+(GRUP 49 - ISLETIM SISTEMLERI PROJE RAPORU) Tj
+T* (Ekip Uyeleri: Ahmet Aziz Uyar, Suat, Muhammed) Tj
+T* (Tarih: 25 Aralik 2026 | Dal: main \(PR #1 squash-merged\)) Tj
+T* () Tj
+T* (1. Mimari ve Senkronizasyon) Tj
+T* (- logger ve stats modulleri pthread_mutex_t ile thread-safe hale getirildi.) Tj
+T* (- src/common/types.h ve baslik imzalari degistirilmedi.) Tj
+T* (- Rapor kaynak kod icermemektedir.) Tj
+T* () Tj
+T* (2. Yapilandirma ve Deneysel Bulgular \(results/\)) Tj
+T* (- config.c entegrasyonu tamamlanmadigindan kosular 0 thread, 0 tampon, 0 sn baseline alindi.) Tj
+T* (- run.log ve exp1.log..exp5.log: Gecen Sure <= 0.001 sn, Uretilen/Tuketilen: 0, Verim: 0.000, Kilitlenme: 0.) Tj
+T* () Tj
+T* (3. Referanslar) Tj
+T* (- Yerel klasordeki iki referans PDF \(depoya eklenmedi\).) Tj
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000311 00000 n 
+trailer << /Size 6 /Root 1 0 R >>
+startxref
+1179
+%%EOF
