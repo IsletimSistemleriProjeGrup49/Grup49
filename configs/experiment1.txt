@@ -1,4 +1,13 @@
-// Deney 1: Dusuk yuk
-// TODO(Muhammed Aziz): asagidaki yapilandirmayi doldur.
-// Parametreler: 2 uretici (her biri 10 ms), 2 tuketici (her biri 10 ms), A[6], t:60
-// Bkz. configs/README.md deney tablosu ve odev PDF'i sayfa 4.
+// Deney 1: Dusuk yuk — 2 uretici, 2 tuketici, tek tampon.
+A[6]
+t:60
+
+P1>A
+P2>A
+A>C1
+A>C2
+
+P1:10
+P2:10
+C1:10
+C2:10
