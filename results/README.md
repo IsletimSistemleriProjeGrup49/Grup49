@@ -2,15 +2,16 @@
 
 **Sorumlu: Muhammed Aziz Kul (B251208026)** (bkz. [TASKS.md](../TASKS.md))
 
-Ana sistem (main.c + producer/consumer/buffer/deadlock) çalışır hale
-geldiğinde, `configs/experiment1.txt` ... `experiment5.txt` dosyalarıyla
-yapılan **gerçek** çalıştırmaların çıktıları bu klasöre kaydedilmelidir:
+Bu klasör, `configs/experiment1.txt` ... `experiment5.txt` ile Ubuntu
+22.04 üzerinde yapılan 60 saniyelik **gerçek** çalıştırmaların çıktılarını
+içerir (`N` = deney numarası):
 
-- Her deney için gerçek terminal çıktısı / log dosyası (örn.
-  `experiment1_output.txt`, `experiment1.log`)
-- `stats_print_report()` tarafından üretilen performans metrikleri
-  (verim, ortalama bekleme süresi, bloke olma süresi, kilitlenme sıklığı)
+- `experimentN_output.txt` — terminal çıktısının tamamı; sonunda performans
+  raporu (verim, bekleme, bloke olma süresi, kilitlenme sayısı) yer alır
+- `experimentN_time.txt` — `/usr/bin/time` ile ölçülen süre, CPU ve bellek
+- `experimentN.log` — programın yazdığı `run.log` (terminal çıktısıyla aynı
+  olaylar; `.gitignore` nedeniyle depoya girmez)
+- `dogrulama.txt` — logların karşılıklı dışlama, FIFO sırası, kapasite ve
+  kilitlenme sayısı açısından bağımsız kontrolü
 
-Bu veriler Suat'a iletilip teknik raporun "Deneyler" ve "Performans
-Değerlendirmesi" bölümlerinde kullanılacaktır. **Sonuçlar uydurulmamalı**,
-gerçek çalıştırmalardan elde edilmelidir.
+Teknik rapordaki tablo ve grafikler bu dosyalardan üretilmiştir.

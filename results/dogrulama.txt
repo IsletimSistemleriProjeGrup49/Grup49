@@ -1,0 +1,18 @@
+Kaynak: results/experimentN.log (run.log), bagimsiz log dogrulayicisi ciktisi
+== Deney 1
+satir 69806 | HATALAR: yok | uretilen {'A': 11634} tuketilen {'A': 11634} tamponda kalan {'A': 0} azami doluluk {'A': 2}
+kilitlenme raporu: 0 | logdan bagimsiz sayilan (>=1.9sn tutulan kilit) donem: 0
+== Deney 2
+satir 352043 | HATALAR: yok | uretilen {'A': 58681} tuketilen {'A': 58666} tamponda kalan {'A': 15} azami doluluk {'A': 20}
+kilitlenme raporu: 0 | logdan bagimsiz sayilan (>=1.9sn tutulan kilit) donem: 0
+== Deney 3
+satir 4420 | HATALAR: yok | uretilen {'A': 298, 'B': 177} tuketilen {'B': 172, 'A': 293} tamponda kalan {'A': 5, 'B': 5} azami doluluk {'A': 5, 'B': 5}
+kilitlenme raporu: 30 | logdan bagimsiz sayilan (>=1.9sn tutulan kilit) donem: 30
+  t=+0.5sn KILITLENME TESPIT EDILDI: C3 bekliyor: B (elinde: A), C4 bekliyor: A (elinde: B) | Kaynak cekismesi: B icin bekleyen diger thread'ler: P3 P4 C2; A icin bekleyen diger thread'ler: P1 P2 C1 C5
+  t=+2.5sn KILITLENME TESPIT EDILDI: C3 bekliyor: B (elinde: A), C4 bekliyor: A (elinde: B) | Kaynak cekismesi: B icin bekleyen diger thread'ler: P3 P4 C2; A icin bekleyen diger thread'ler: P1 P2 C1 C5
+== Deney 4
+satir 28610 | HATALAR: yok | uretilen {'A': 4768} tuketilen {'A': 4768} tamponda kalan {'A': 0} azami doluluk {'A': 4}
+kilitlenme raporu: 0 | logdan bagimsiz sayilan (>=1.9sn tutulan kilit) donem: 0
+== Deney 5
+satir 8366 | HATALAR: yok | uretilen {'A': 1296, 'B': 98} tuketilen {'A': 1296, 'B': 98} tamponda kalan {'A': 0, 'B': 0} azami doluluk {'A': 2, 'B': 2}
+kilitlenme raporu: 0 | logdan bagimsiz sayilan (>=1.9sn tutulan kilit) donem: 0

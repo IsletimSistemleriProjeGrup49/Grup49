@@ -14,6 +14,8 @@ CC      := gcc
 CSTD    := -std=gnu11
 WARN    := -Wall -Wextra
 CFLAGS  := $(CSTD) $(WARN) -g -Isrc
+# Her .o icin kullandigi header'lari listeleyen .d dosyasi uretir
+DEPFLAGS := -MMD -MP
 LDFLAGS := -pthread
 
 SRC_DIR   := src
@@ -24,6 +26,7 @@ TARGET    := $(BIN_DIR)/uretici_tuketici_sistemi
 # src/ altindaki tum .c dosyalari + src/common/ altindakiler
 SRCS := $(wildcard $(SRC_DIR)/*.c) $(wildcard $(SRC_DIR)/common/*.c)
 OBJS := $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.o,$(SRCS))
+DEPS := $(OBJS:.o=.d)
 
 .PHONY: all clean
 
@@ -35,7 +38,10 @@ $(TARGET): $(OBJS)
 
 $(BUILD_DIR)/%.o: $(SRC_DIR)/%.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
 clean:
 	rm -rf $(BUILD_DIR) $(BIN_DIR)
+
+# Header bagimliliklari (ilk derlemede henuz yoktur, bu yuzden "-")
+-include $(DEPS)

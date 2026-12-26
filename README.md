@@ -28,7 +28,7 @@ Ortak arayüzler ve entegrasyon kuralları: **[INTERFACES.md](INTERFACES.md)**
 ├── TASKS.md              # kisi bazli gorev dagilimi
 ├── configs/              # yapilandirma dosyalari      (Muhammed Aziz)
 ├── results/              # deney ciktilari              (Muhammed Aziz)
-├── docs/                 # teknik rapor (REPORT.pdf)    (Suat)
+├── docs/                 # teknik rapor (rapor.pdf)    (Suat)
 └── src/
     ├── main.c                     (Ahmet)
     ├── producer.c / producer.h    (Ahmet)
@@ -50,20 +50,45 @@ make        # bin/uretici_tuketici_sistemi dosyasini olusturur
 make clean  # derleme ciktilarini temizler
 ```
 
+Bir `.c` veya `.h` dosyası değiştiğinde `make` yalnızca etkilenen dosyaları
+yeniden derler.
+
 ## Çalıştırma
 
 ```bash
-./bin/uretici_tuketici_sistemi configs/sample.txt
+./bin/uretici_tuketici_sistemi <yapilandirma_dosyasi>
+./bin/uretici_tuketici_sistemi configs/sample.txt        # ödevdeki örnek (20 sn)
+./bin/uretici_tuketici_sistemi configs/experiment3.txt   # Deney 3 (60 sn)
 ```
 
-`configs/sample.txt`, ödev PDF'indeki örnek yapılandırmanın birebir
-kopyasıdır. Deney dosyaları için bkz. `configs/README.md`.
+Olaylar hem terminale hem de çalışma dizinindeki `run.log` dosyasına yazılır;
+süre dolduğunda performans raporu basılır. `Ctrl+C` programı erken ama güvenli
+biçimde sonlandırır.
 
-## Durum
+## Deneyler
 
-Bu depo şu anda bir **iskelettir**: tüm modüllerin header dosyaları,
-ortak veri tipleri ve fonksiyon prototipleri tanımlanmış, `make` ile
-derlenebilirliği doğrulanmıştır; fonksiyon gövdeleri `TODO` olarak
-bırakılmıştır — gerçek işlevsellik ekip üyeleri tarafından
-geliştirilecektir. Mimari ve sözleşme detayları için
-**[INTERFACES.md](INTERFACES.md)**'ye bakın.
+| Dosya | Senaryo |
+|---|---|
+| `configs/experiment1.txt` | Düşük yük |
+| `configs/experiment2.txt` | Yüksek yük |
+| `configs/experiment3.txt` | Kilitlenme (kasıtlı) |
+| `configs/experiment4.txt` | Darboğaz |
+| `configs/experiment5.txt` | Döngüsel bağımlılık |
+
+Parametreler için [configs/README.md](configs/README.md), gerçek çıktılar için
+[results/README.md](results/README.md), değerlendirme için
+[docs/rapor.pdf](docs/rapor.pdf).
+
+## Özellikler
+
+- Üretici, tüketici ve tüketip başka tampona üreten thread rolleri
+- Tampon başına bir mutex ve iki koşul değişkeni ile sınırlı tampon
+- Bekleme grafiği (wait-for graph) ile kilitlenme tespiti; döngü, bloke
+  thread'ler ve kaynak çekişmesi loglanır, her kilitlenme bir kez sayılır
+- Zaman aşımı ile kilitlenmeden çıkma ve güvenli sonlandırma
+- Verim, ortalama bekleme, toplam bloke olma süresi ve kilitlenme sayısı
+
+**Bilinen sınır:** İzleyici, kilitler üzerindeki döngüleri bulur. Bütün
+tamponların dolmasından kaynaklanan tıkanma kilitlenme olarak raporlanmaz.
+
+Mimari ve modül arayüzleri: [INTERFACES.md](INTERFACES.md)

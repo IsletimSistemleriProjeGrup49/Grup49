@@ -86,7 +86,7 @@ hesabından commit yap ve Pull Request aç.
 - `src/stats.c` / `src/stats.h`
 - `Makefile`
 - `README.md`
-- `docs/REPORT.pdf`
+- `docs/rapor.pdf`
 
 **Yapılacaklar:**
 1. **Loglama ve istatistik modülleri**: Thread-safe loglama geliştir;
@@ -137,6 +137,6 @@ yap ve Pull Request aç.
   **sadece okuma** yetkisi verilmeli. İki ödev PDF'i depoya dahil edilmez
   (`.gitignore`'da listelenmiştir).
 - SABİS teslimi: kaynak dosyaları (`src/` altındaki tüm `.c`/`.h`),
-  `Makefile`, `README.md`, PDF teknik rapor (`docs/REPORT.pdf`) ve
+  `Makefile`, `README.md`, PDF teknik rapor (`docs/rapor.pdf`) ve
   çalışan uygulamanın terminal çıktısı.
 - Resmî son teslim: **27 Aralık 2026, 23:59**.

@@ -15,9 +15,9 @@
  *     (iki farkli tampon ayni anda, birbirini etkilemeden kilitlenebilir).
  *   - Bu modul SADECE veri yapisi + senkronizasyonu bilir; logger/stats/
  *     deadlock modullerini TANIMAZ (bagimlilik yok). Loglama ve kilitlenme
- *     izleme cagrilari, buffer_put/get'i CAGIRAN taraf (producer.c/
- *     consumer.c) tarafindan, bu fonksiyonlarin ONCESINDE/SONRASINDA
- *     yapilir (bkz. INTERFACES.md "Cagri Sirasi" bolumu).
+ *     izleme cagrilari, tamponu KULLANAN taraf (producer.c/consumer.c)
+ *     tarafindan, kilit eldeyken yapilir (bkz. INTERFACES.md "Cagri
+ *     Sirasi" bolumu).
  * ----------------------------------------------------------------------
  */
 
@@ -61,10 +61,7 @@ struct bounded_buffer {
  *   STATUS_OK          - basarili
  *   STATUS_INVALID_ARG - buf == NULL veya capacity <= 0
  *   STATUS_ERROR       - bellek ayirma veya pthread ilklendirme hatasi
- *
- * TODO(Ahmet): malloc + pthread_mutex_init + pthread_cond_init cagrilarini
- * gerceklestir; hata durumunda daha once basarili olan kaynaklari serbest
- * birakmayi (cleanup) unutma.
+ * Hata durumunda o ana kadar ayrilan kaynaklar serbest birakilir.
  */
 status_t buffer_init(bounded_buffer_t *buf, char name, int capacity);
 
@@ -80,7 +77,7 @@ void buffer_destroy(bounded_buffer_t *buf);
 
 /*
  * buffer_put:
- *   'value' degerini tampona ekler. Tampon DOLU ise, dolana kadar (veya
+ *   'value' degerini tampona ekler. Tampon DOLU ise, yer acilana kadar (veya
  *   sonlandirma sinyali gelene kadar) BLOKE OLUR (pthread_cond_wait).
  *
  * Parametreler:
@@ -97,17 +94,9 @@ void buffer_destroy(bounded_buffer_t *buf);
  * THREAD GUVENLIGI: Birden fazla uretici thread ayni tampona eszamanli
  * buffer_put cagirabilir; dahili mutex bunu guvenli hale getirir.
  *
- * NOT (deadlock izleme cagri sirasi — bkz. INTERFACES.md):
- *   Bu fonksiyon deadlock_monitor'u KENDISI cagirmaz. Cagiran taraf
- *   (producer.c/consumer.c), buffer_put'tan ONCE
- *   deadlock_mark_waiting(mon, thread_id, buf->name) ve basarili donusten
- *   SONRA deadlock_mark_acquired(...)/deadlock_mark_released(...)
- *   cagirmalidir.
- *
- * TODO(Ahmet): pthread_mutex_lock -> while (dolu) pthread_cond_wait
- * (is_shutdown_requested() kontroluyle) -> veriyi tail'e yaz -> count++,
- * tail=(tail+1)%capacity -> pthread_cond_signal(&not_empty) ->
- * pthread_mutex_unlock.
+ * NOT: Bu fonksiyon deadlock_monitor'u KENDISI cagirmaz. producer.c/
+ *   consumer.c, izleyici ve log kayitlarini kilit eldeyken yapabilmek icin
+ *   ayni adimlari asagidaki *_locked fonksiyonlariyla uygular.
  */
 status_t buffer_put(bounded_buffer_t *buf, int value);
 
@@ -122,9 +111,6 @@ status_t buffer_put(bounded_buffer_t *buf, int value);
  *
  * Donus: buffer_put ile ayni sozlesme (STATUS_OK / STATUS_SHUTDOWN /
  *        STATUS_INVALID_ARG).
- *
- * TODO(Ahmet): buffer_put'un simetrigi; not_empty/not_full rollerini
- * ters cevirerek uygula.
  */
 status_t buffer_get(bounded_buffer_t *buf, int *out_value);
 
@@ -149,5 +135,49 @@ bool buffer_is_empty(bounded_buffer_t *buf);
  *   kurali).
  */
 void buffer_shutdown_wake_all(bounded_buffer_t *buf);
+
+/* ------------------------------------------------------------------ */
+/* OZEL AMACLI: dogrudan kilit erisimi (producer.c/consumer.c icin)     */
+/* ------------------------------------------------------------------ */
+/*
+ * NEDEN GEREKLI? buffer_put/buffer_get kendi ic kilidini TEK BASINA
+ * (kisa sureli) alip birakir; iki ayri cagri arasinda kilit TUTULMAZ.
+ * Ancak odev PDF'inin Deney 3 senaryosu ("iş parçacıkları A ve B
+ * tamponlarının kilitlerini zıt sırada almalı") GERCEK bir AB-BA
+ * kilitlenmesi talep eder; bu da bir thread'in input VE output
+ * tamponlarinin kilitlerini AYNI ANDA (ic ice) tutmasini gerektirir.
+ * Ayrica izleyici/log kayitlarinin dogru olmasi icin uretici ve tuketici
+ * thread'leri de kilidi bu fonksiyonlarla alir. buffer_put/buffer_get ayni
+ * parcalardan olusan, tek cagrilik genel arayuz olarak korunur.
+ *
+ * buffer_lock / buffer_unlock: buf->lock'u dogrudan kilitler/birakir.
+ * buffer_timed_lock: buf->lock'u EN FAZLA timeout_ms kadar beklemeyi
+ *   dener; basarili olursa STATUS_OK, zaman asimi veya hata durumunda
+ *   STATUS_ERROR doner (kilit ALINAMADI demektir — cagiran BASKA bir
+ *   kilidi tutuyor olabilecegi icin burada SONSUZA KADAR bloke OLMAMALI;
+ *   bu, kasitli AB-BA senaryosunun programi kalici kilitlemesini onler).
+ * buffer_try_remove_locked / buffer_try_insert_locked: cagiran
+ *   buf->lock'u ZATEN TUTUYORKEN cagrilir; BLOKE OLMAZ, tampon bos/dolu
+ *   ise false doner. Basarili islemde ilgili kosul degiskenini
+ *   (not_full/not_empty) sinyaller (boylece buffer_put/get icinde
+ *   KENDI kilidiyle bekleyen BASKA thread'ler de dogru sekilde uyanir).
+ * buffer_is_full_locked / buffer_is_empty_locked: cagiran kilidi ZATEN
+ *   TUTUYORKEN dolu/bos durumunu okur (kilit tutuldugu icin sonuc kesindir).
+ * buffer_wait_not_full_locked / buffer_wait_not_empty_locked: kilit
+ *   TUTULURKEN cagrilir; yer/veri olana kadar kosul degiskeninde bekler
+ *   (beklerken kilit birakilir, donuste TEKRAR TUTULUR). Donus: STATUS_OK
+ *   veya STATUS_SHUTDOWN; HER IKI durumda da kilidi cagiran birakir.
+ *   producer.c/consumer.c, "kilidi aldi/birakti" kayitlarini kilit GERCEKTEN
+ *   eldeyken tutabilmek icin buffer_put/get yerine bu adimlari kullanir.
+ */
+status_t buffer_lock(bounded_buffer_t *buf);
+status_t buffer_timed_lock(bounded_buffer_t *buf, int timeout_ms);
+void buffer_unlock(bounded_buffer_t *buf);
+bool buffer_try_remove_locked(bounded_buffer_t *buf, int *out_value);
+bool buffer_try_insert_locked(bounded_buffer_t *buf, int value);
+bool buffer_is_full_locked(const bounded_buffer_t *buf);
+bool buffer_is_empty_locked(const bounded_buffer_t *buf);
+status_t buffer_wait_not_full_locked(bounded_buffer_t *buf);
+status_t buffer_wait_not_empty_locked(bounded_buffer_t *buf);
 
 #endif /* BUFFER_H */

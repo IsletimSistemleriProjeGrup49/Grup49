@@ -93,7 +93,7 @@ bölümü.)
 | Yapılandırma ayrıştırıcı | `src/config.c/.h`, `configs/*.txt` | Muhammed Aziz | `muhammed-config` |
 | Loglama | `src/logger.c/.h` | Suat | `suat-logging` |
 | İstatistik | `src/stats.c/.h` | Suat | `suat-logging` |
-| Makefile / README / Rapor | `Makefile`, `README.md`, `docs/REPORT.pdf` | Suat | `suat-logging` |
+| Makefile / README / Rapor | `Makefile`, `README.md`, `docs/rapor.pdf` | Suat | `suat-logging` |
 
 Detaylı görev listesi için **[TASKS.md](TASKS.md)** dosyasına bakın.
 
@@ -166,7 +166,7 @@ double   stats_get_avg_wait_time_ms(stats_t *stats);
 void     stats_print_report(stats_t *stats, FILE *out);
 ```
 
-### `common/utils.h` (tam gerçeklenmiş, TODO değil)
+### `common/utils.h` (tam gerçeklenmiş)
 ```c
 long     current_time_ms(void);
 void     current_wall_clock_string(char *out_buffer, size_t out_buffer_len);
@@ -185,7 +185,8 @@ volatile sig_atomic_t *get_shutdown_flag_ptr(void);
 `buffer.c` **hiçbir şekilde** logger/stats/deadlock modüllerini çağırmaz —
 tamamen bağımsızdır. Bu dört modülü **birbirine bağlayan** taraf,
 `producer.c`/`consumer.c` içindeki döngüdür. Bir üretim adımının TAM
-sırası şöyle olmalıdır (TODO olarak bırakılan gövdelerde uygulanacak):
+mantıksal sırası şöyledir (kilit altındaki gerçek uygulama için aşağıdaki
+"Uygulama notu"na bakın):
 
 ```c
 long t0 = current_time_ms();
@@ -218,6 +219,16 @@ Tüketici (`consumer.c`) için simetriği geçerlidir (`buffer_get` +
 `logger_log_consume` + `stats_record_consume`). `THREAD_ROLE_CONSUMER_PRODUCER`
 rolünde bu blok **iki kez** çalışır (önce `input_buffer`'dan `buffer_get`,
 sonra işlenmiş değer için `output_buffer`'a `buffer_put`).
+
+**Uygulama notu (kayıtların kilit altında tutulması):** Yukarıdaki taslakta
+`acquired`/`released` işaretleri `buffer_put` kilidi bıraktıktan **sonra**
+yapılır; bu, kilidi o anda gerçekten tutan başka bir thread'in izleyicideki
+sahiplik kaydını ezebilir ve gerçek bir kilitlenmenin kaçırılmasına yol
+açabilir. Bu nedenle `producer.c`/`consumer.c` aynı adımları
+`buffer_lock` → `buffer_wait_not_full_locked` / `buffer_wait_not_empty_locked`
+→ kayıtlar + veri işlemi → `buffer_unlock` sırasıyla uygular; tüm
+"kilidini aldı/bıraktı" kayıtları kilit gerçekten eldeyken yazılır.
+`buffer_put`/`buffer_get` genel arayüz olarak değişmeden durur.
 
 **Tek ölçüm, iki metrik:** `stats_record_wait_time` ve
 `stats_record_block_time` kasıtlı olarak **aynı** `elapsed_ms` değeriyle
@@ -325,9 +336,9 @@ ihtiyaç duyar. Kilit alma sırası **sabit/alfabetik değil**, thread'in
 kendi bağlantı yönüne (`A→B` mi `B→A` mı) bağlı tutulmalıdır; böylece
 Deney 3 yapılandırmasında bazı thread'ler A'yı önce B'yi sonra, bazıları
 B'yi önce A'yı sonra kilitleyerek **klasik döngüsel bekleme** oluşturur.
-Gerçek uygulama `consumer.c` içinde TODO olarak bırakılmıştır; algoritma
-`deadlock.c`'deki Bekleme Grafiği (Wait-for Graph) ile bu durumu tespit
-edip loglamalıdır.
+Uygulama `consumer.c` içindeki `transfer_one_item()` fonksiyonundadır;
+`deadlock.c`'deki Bekleme Grafiği (Wait-for Graph) bu durumu tespit edip
+loglar.
 
 ---
 
