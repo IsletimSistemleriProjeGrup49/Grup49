@@ -24,8 +24,8 @@
  *   ...
  *
  * Kurallar:
- *   - "//" veya "#" ile baslayan satirlar ve bos satirlar YOK SAYILIR
- *     (bkz. common/utils.h is_blank_or_comment_line).
+ *   - "//" veya "#" ile baslayan satirlar, satir sonu yorumlari ve bos
+ *     satirlar YOK SAYILIR (ornek dosyada satir sonu yorumlari vardir).
  *   - Toplam thread sayisi EN AZ 3 olmalidir (odev zorunlu kosulu);
  *     degilse config_validate STATUS_VALIDATION_ERROR dondurmelidir.
  *   - Bir "X>Y" veya "X>Y>Z" satirindaki tampon isimleri (X/Z buyuk harf
@@ -61,15 +61,14 @@
  *                              (yukaridaki kurallara bakin)
  *   STATUS_INVALID_ARG       - path == NULL veya out_config == NULL
  *
- * TODO(Muhammed Aziz): Dosyayi satir satir oku (fgets + MAX_CONFIG_LINE_LEN),
- * trim_whitespace/is_blank_or_comment_line uygula, ardindan her satiri
- * asagidaki kaliplardan biriyle eslestir (sscanf veya elle ayristirma ile):
- *   "%c[%d]"        -> buffer_config_t ekle
- *   "t:%d"          -> runtime_seconds
- *   "%2[A-Za-z0-9]>%2[A-Za-z0-9]>%2[A-Za-z0-9]" -> consumer_producer
- *   "%2[A-Za-z0-9]>%2[A-Za-z0-9]"                -> producer YA DA consumer
- *      (ayrim: sol taraf bir tampon ismiyse consumer, degilse producer)
- *   "%2[A-Za-z0-9]:%d" -> ilgili thread_config_t.interval_ms
+ * Dosya satir satir okunur; desteklenen bicimler:
+ *   "A[22]"         -> tampon tanimi
+ *   "t:20"          -> calisma suresi (saniye)
+ *   "P1>A", "A>C1" -> uretici/tuketici baglantisi
+ *   "B>C3>A"        -> tuketici-uretici baglantisi
+ *   "P1:2"          -> thread araligi (milisaniye)
+ * Yapisal hata STATUS_PARSE_ERROR, anlamsal hata STATUS_VALIDATION_ERROR
+ * dondurur. Tamponlar baglanti satirlarindan once tanimlanmalidir.
  */
 status_t config_load(const char *path, system_config_t *out_config);
 
