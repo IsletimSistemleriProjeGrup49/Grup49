@@ -1,0 +1,6 @@
+Duvar suresi (sn): 60.02
+CPU kullanici (sn): 4.55
+CPU sistem (sn): 8.52
+CPU kullanimi (tek cekirdege gore): 21%
+Azami bellek (KB): 1768
+Cikis kodu: 0

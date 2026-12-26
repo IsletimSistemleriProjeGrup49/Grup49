@@ -2,7 +2,7 @@
 
 **Sorumlu: Suat Yikit (B251208011)** (bkz. [TASKS.md](../TASKS.md))
 
-Bu klasöre, ödev teslimi için hazırlanacak **`REPORT.pdf`** (6–10 sayfa)
+Bu klasöre, ödev teslimi için hazırlanacak **`rapor.pdf`** (6–10 sayfa)
 konulacaktır. Rapor şu bölümleri içermelidir (ödev PDF'i, Önemli Notlar):
 
 1. Giriş
